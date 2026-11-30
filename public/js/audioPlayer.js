@@ -345,8 +345,6 @@ class AudioEngine {
     const handlers = {
       play: () => this.play(),
       pause: () => this.pause(),
-      // Tesla's now-playing card exposes "stop"; treat it as pause so the queue survives
-      stop: () => this.pause(),
       previoustrack: () => state.prevTrack(),
       nexttrack: () => state.nextTrack(),
       seekbackward: (d) => this.seek((this.audio.currentTime || 0) - (d.seekOffset || 10)),
@@ -361,6 +359,10 @@ class AudioEngine {
         console.warn(`MediaSession action "${action}" not supported:`, e);
       }
     }
+    // No "stop" handler: when one exists, Tesla shows a stop button in place of play/pause
+    try {
+      navigator.mediaSession.setActionHandler('stop', null);
+    } catch (e) {}
   }
 
   updatePlaybackState(value) {
