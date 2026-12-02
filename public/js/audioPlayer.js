@@ -221,6 +221,7 @@ class AudioEngine {
     this.updateMediaSession(track);
 
     if (autoPlay) {
+      this.stopKeepAlive();
       const playPromise = this.audio.play();
       if (playPromise !== undefined) {
         playPromise.catch(err => {
@@ -233,6 +234,7 @@ class AudioEngine {
   }
 
   play() {
+    this.stopKeepAlive();
     if (!this.audio.src) {
       const track = state.getCurrentTrack();
       if (track) {
@@ -248,6 +250,38 @@ class AudioEngine {
   pause() {
     this.userPaused = true;
     this.audio.pause();
+  }
+
+  carPause() {
+    this.startKeepAlive();
+    this.pause();
+  }
+
+  startKeepAlive() {
+    if (!this.keepAlive) {
+      this.keepAlive = document.createElement('audio');
+      this.keepAlive.loop = true;
+      this.keepAlive.src = URL.createObjectURL(this.createSilentWav());
+      document.body.appendChild(this.keepAlive);
+    }
+    this.keepAlive.play().catch(err => console.warn('[Audio] Keep-alive play failed:', err));
+  }
+
+  stopKeepAlive() {
+    if (this.keepAlive && !this.keepAlive.paused) this.keepAlive.pause();
+  }
+
+  // 1 second of 8 kHz, 8-bit mono silence
+  createSilentWav() {
+    const samples = 8000;
+    const buf = new DataView(new ArrayBuffer(44 + samples));
+    const str = (off, txt) => [...txt].forEach((c, i) => buf.setUint8(off + i, c.charCodeAt(0)));
+    str(0, 'RIFF'); buf.setUint32(4, 36 + samples, true); str(8, 'WAVE');
+    str(12, 'fmt '); buf.setUint32(16, 16, true); buf.setUint16(20, 1, true); buf.setUint16(22, 1, true);
+    buf.setUint32(24, 8000, true); buf.setUint32(28, 8000, true); buf.setUint16(32, 1, true); buf.setUint16(34, 8, true);
+    str(36, 'data'); buf.setUint32(40, samples, true);
+    for (let i = 0; i < samples; i++) buf.setUint8(44 + i, 128);
+    return new Blob([buf], { type: 'audio/wav' });
   }
 
   togglePlayPause() {
@@ -346,7 +380,10 @@ class AudioEngine {
 
     const handlers = {
       play: () => this.play(),
-      pause: () => this.pause(),
+      // Tesla drops the browser as an audio source (and switches to e.g. Spotify) once
+      // audio stops, so car-initiated pause/stop keeps a silent loop playing instead.
+      pause: () => this.carPause(),
+      stop: () => this.carPause(),
       previoustrack: () => state.prevTrack(),
       nexttrack: () => state.nextTrack(),
       seekbackward: (d) => this.seek((this.audio.currentTime || 0) - (d.seekOffset || 10)),
@@ -361,10 +398,6 @@ class AudioEngine {
         console.warn(`MediaSession action "${action}" not supported:`, e);
       }
     }
-    // No "stop" handler: when one exists, Tesla shows a stop button in place of play/pause
-    try {
-      navigator.mediaSession.setActionHandler('stop', null);
-    } catch (e) {}
   }
 
   updatePlaybackState(value) {
