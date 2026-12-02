@@ -64,6 +64,8 @@ class AudioEngine {
       }
     });
 
+    a.addEventListener('durationchange', () => this.updatePositionState());
+
     a.addEventListener('loadedmetadata', () => {
       state.duration = a.duration || 0;
       this.updatePositionState();
@@ -375,7 +377,12 @@ class AudioEngine {
 
   updatePositionState() {
     if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
-    const duration = this.audio.duration;
+    // Transcoded streams report an infinite duration, which makes Tesla treat the
+    // track like live radio (stop button). Fall back to Plex's track length.
+    let duration = this.audio.duration;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      duration = (state.getCurrentTrack()?.duration || 0) / 1000;
+    }
     if (!Number.isFinite(duration) || duration <= 0) return;
     try {
       navigator.mediaSession.setPositionState({

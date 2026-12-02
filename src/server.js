@@ -39,7 +39,8 @@ app.get('/login', redirectIfAuthenticated, (req, res) => {
 });
 
 // Serve static frontend assets (css, js, etc.) without automatic index.html serving
-app.use(express.static(publicDir, { index: false }));
+// no-cache: browsers (incl. Tesla's) must revalidate so app updates show up immediately
+app.use(express.static(publicDir, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 // Main SPA routes (protected by session gate)
 app.get('*', requirePageAuth, (req, res) => {
